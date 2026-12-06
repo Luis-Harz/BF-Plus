@@ -9,14 +9,14 @@ First you can now do:
 ```BF+
 +
 or
-+XXX
++XXXX
 ```
 XXX is a three digit number.
 You may ask why only three? Because it's faster.
 Same goes for -, < and >.
 Another thing added is "if" and "else" which works like this:
 ```BF+
-{XXXYYY:ZZZ}
+{XXXXYYY:ZZZ}
 ```
 XXX is the three digit cmp number(should be 0-255, everything else is useless).
 YYY is all the code ran when it is true(can also be longer than three chars).
@@ -24,11 +24,10 @@ ZZZ is all the code ran when it is false.
 
 I also changed loops, you can still use them exactly like in standart brainfuck, but you can also do:
 ```BF+
-[RCCCXXX]
+[CCCCXXX]
 ```
 
-R is reversed, it reverses the logic of the loop.
-CCC is the cmp num(standart would be 0).
+CCCC is the cmp num(standart would be 0).
 XXX is the code(can be longer than 3 characters).
 
 I also added jump.
