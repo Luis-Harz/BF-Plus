@@ -1,214 +1,233 @@
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
 
-char* program;
-int pc = 0;
-
-int else_id = 0;
-int global_if_depth = 0;
-
+#define MAX_PROGRAM_SIZE 10000
 #define TAPE_SIZE 80000
-uint8_t tape[TAPE_SIZE];
-uint8_t* tape_start = (uint8_t*)&tape;
-uint8_t* tape_end = (uint8_t*)&tape + (TAPE_SIZE - 1);
-uint8_t* pointer = (uint8_t*)&tape;
-
-typedef struct {
-	int reversed;
-	int cmp_num;
-}loop_info_t;
-
-loop_info_t loop_infos[1024];
-int global_loop_depth = -1;
 
 #define DEBUG 0
 
-void debug_print() {
-	printf(
-	"\033[33m=====DEBUG=====\n"
-	"PC:                %d\n"
-	"->Content:         %c\n"
-	"Pointer(absolute): 0x%08x\n"
-	"Pointer(relative): 0x%08x\n"
-	"Global IF depth:   %d\n"
-	"Global loop depth: %d\n"
-	"=====DEBUG=====\033[0m\n", pc, program[pc], pointer, pointer - tape_start, global_if_depth, global_loop_depth);
+//Precompute
+typedef struct __attribute__((packed)) {
+    uint16_t jumptarget : 14;
+    uint8_t has_number : 2;
+    uint16_t number;
+} precomputed_t;
+
+precomputed_t precomputed[MAX_PROGRAM_SIZE];
+
+//Stack
+uint16_t stack[MAX_PROGRAM_SIZE];
+uint16_t* sp = (uint16_t*)&stack;
+
+//Program
+char* prg;
+int prg_len = 0;
+
+//Tape
+uint8_t tape[TAPE_SIZE];
+uint8_t* tape_start = (uint8_t*)&tape;
+uint8_t* tape_end = (uint8_t*)(tape + TAPE_SIZE - 1);
+uint8_t* ptr = (uint8_t*)&tape;
+
+//Random Message
+char* messages[] = { "Faster than your brain btw", "The creator of this uses NixOS btw", "255 + 1 = 0", "divine language", "the creator of this has divine intellect", "Segmentations Faults tell you you did something wrong", "~9 GIPS"};
+
+//Banner
+char* banner = {
+	"    ____  ______  \n"
+	"   / __ )/ ____/_ \n"
+	"  / __  / /___/ /_\n"
+	" / /_/ / __/_  __/\n"
+	"/_____/_/   /_/   \n"
+};
+
+void precompute() {
+	//Precompute Numbers
+	for (int i = 0; i < prg_len; i++) {
+		if (prg[i + 1] >= '0' && prg[i + 1] <= '9') {
+			precomputed[i].has_number = 1;
+			precomputed[i].number = (prg[i + 1] - '0') * 1000 + (prg[i + 2] - '0') * 100 + (prg[i + 3] - '0') * 10 + (prg[i + 4] - '0');
+		} else {
+			//Default
+			precomputed[i].has_number = 0;
+			if (prg[i] == '+' || prg[i] == '-' || prg[i] == '<' || prg[i] == '>') {
+				precomputed[i].number = 1;
+			} else if (prg[i] == '?') {
+				precomputed[i].number = 255;
+			} else {
+				precomputed[i].number = 0;
+			}
+		}
+	}
+
+	//Precompute Jumps
+	for (int i = 0; i < prg_len; i++) {
+		//With Stack
+		if (prg[i] == '[') {
+			*sp++ = i;	
+		}
+		if (prg[i] == ']') {
+			precomputed[*--sp].jumptarget = i;
+			precomputed[i].jumptarget = *sp;
+		}
+		if (prg[i] == '{') {
+			*sp++ = i;
+		}
+		if (prg[i] == ':') {
+			precomputed[*--sp].jumptarget = i;
+			*sp++ = i;
+		}
+		if (prg[i] == '}') {
+			precomputed[*--sp].jumptarget = i;
+		}
+		//Without Stack
+		if (prg[i] == '#') {
+			if (precomputed[i].has_number) {
+				precomputed[i].jumptarget = (prg[i + 1] - '0') * 1000 + (prg[i + 2] - '0') * 100 + (prg[i + 3] - '0') * 10 + (prg[i + 4] - '0');
+			} else {
+				precomputed[i].jumptarget = 0;
+			}
+		}
+
+		i += precomputed[i].has_number * 4;
+	}
+}
+
+void run_debug(int i) {
+	printf("==Instruction %d==\n", i);
+	printf("Pointer Content: %d\n", *ptr);
+	printf("->Char:          %c\n", *ptr);
+}
+
+void run() {
+	for (int i = 0; i < prg_len; i++) {
+		//run_debug(i);
+		switch (prg[i]) {
+			case '+':
+				*ptr += precomputed[i].number;
+				break;
+			case '-':
+				*ptr -= precomputed[i].number;
+				break;
+			case '>':
+				if ((ptr + precomputed[i].number) <= tape_end) {
+					ptr += precomputed[i].number;
+				}
+				break;
+			case '<':
+				if (ptr - precomputed[i].number >= tape_start) {
+					ptr -= precomputed[i].number;
+				}
+				break;
+			case '[':
+				if (*ptr == 0) {
+					i = precomputed[i].jumptarget;
+				}
+				break;
+			case ']':
+				if (*ptr != 0) {
+					i = precomputed[i].jumptarget;
+				}
+				break;
+			case '{':
+				if (*ptr != precomputed[i].number) {
+					i = precomputed[i].jumptarget;
+				}
+				break;
+			case ':':
+				i = precomputed[i].jumptarget;
+				break;
+			case '}':
+				//Nothing
+				break;
+			case '?':
+				*ptr = rand() % precomputed[i].number;
+				break;
+			case '.':
+				putchar(*ptr);
+				break;
+			case ',':
+				*ptr = getchar();
+				break;
+			case '#':
+				i = precomputed[i].jumptarget - 1;
+			default:
+				//Nothing
+				break;
+		}
+
+		i += precomputed[i].has_number * 4;
+	}
+}
+
+void print_info() {
+	printf("=====BF-Plus=====\n");
+	printf("Tape Size:                    %d\n", TAPE_SIZE);
+	printf("->Tape Start:        %p\n", tape_start);
+	printf("->Tape End:          %p\n", tape_end);
+	printf("Max Program Size:             %d\n", MAX_PROGRAM_SIZE);
+	printf("Your random message:\n%s\n", messages[rand() % 5]);
+}
+
+void precompute_debug() {
+	for (int i = 0; i < prg_len; i++) {
+		printf("==Instruction %d==\n", i);
+		printf("Symbol:      %c\n", prg[i]);
+		printf("Has number:  %d\n", precomputed[i].has_number);
+		printf("Number:      %d\n", precomputed[i].number);
+		printf("Jump target: %d\n", precomputed[i].jumptarget);
+		i += precomputed[i].has_number * 4;
+	}
 }
 
 int main(int argc, char* argv[]) {
 	if (argc != 2) {
+		printf("Usage: bf <Program>\n");
 		return 1;
 	}
 
-	program = argv[1];
+	srand(time(NULL) ^ getpid());
 
-	int next_char_is_num = 0;
-	while (program[pc] != '\0') {
-		if (DEBUG) debug_print();
-		if (program[pc + 1] >= 48 && program[pc + 1] <= 57) {
-			next_char_is_num = 1;
-		} else {
-			next_char_is_num = 0;
-		}
-		switch (program[pc]) {
-			case '+':
-				;
-				int add_num = 1;
-				if (next_char_is_num) {
-					add_num = 0;
-					add_num += (program[pc + 1] - '0') * 100;
-					add_num += (program[pc + 2] - '0') * 10;
-					add_num += (program[pc + 3] - '0');
-					pc += 3;
-				}
-				(*pointer) += add_num;
-				break;
-			case '-':
-				;
-				int sub_num = 1;
-				if (next_char_is_num) {
-					sub_num = 0;
-					sub_num += (program[pc + 1] - '0') * 100;
-					sub_num += (program[pc + 2] - '0') * 10;
-					sub_num += (program[pc + 3] - '0');
-					pc += 3;
-				}
-				(*pointer) -= sub_num;
-				break;
-			case '<':
-				;
-				int left_mov_num = 1;
-				if (next_char_is_num) {
-					left_mov_num = 0;
-					left_mov_num += (program[pc + 1] - '0') * 100;
-					left_mov_num += (program[pc + 2] - '0') * 10;
-					left_mov_num += (program[pc + 3] - '0');
-					pc += 3;
-				}
-				if (pointer - left_mov_num >= tape_start) {
-					pointer -= left_mov_num;
-				}
-				break;
-			case '>':
-				;
-				int right_mov_num = 1;
-				if (next_char_is_num) {
-					right_mov_num = 0;
-					right_mov_num += (program[pc + 1] - '0') * 100;
-					right_mov_num += (program[pc + 2] - '0') * 10;
-					right_mov_num += (program[pc + 3] - '0');
-					pc += 3;
-				}
-				if (pointer + right_mov_num <= tape_end) {
-					pointer += right_mov_num;
-				}
-				break;
-			case '.':
-				if (DEBUG) {
-					printf("\033[36mPrint: %c\033[0m\n", (*pointer));
-				} else {
-					printf("%c", (*pointer));
-				}
-				break;
-			case ',':
-				(*pointer) = getchar();
-				break;
-			case '[':
-				global_loop_depth++;
-				if (program[pc + 1] >= '0' && program[pc + 1] <= '9') {
-					loop_infos[global_loop_depth].reversed = program[pc + 1] - '0';
-					loop_infos[global_loop_depth].cmp_num = (program[pc + 2] - '0') * 100 + (program[pc + 3] - '0') * 10 + (program[pc + 4] - '0');
-					pc += 4;
-				} else {
-					loop_infos[global_loop_depth].reversed = 0;
-					loop_infos[global_loop_depth].cmp_num = 0;
-				}
-				if (loop_infos[global_loop_depth].reversed ? loop_infos[global_loop_depth].cmp_num != (*pointer) : loop_infos[global_loop_depth].cmp_num == (*pointer)) {
-					int depth = 1;
-					while (depth != 0) {
-						pc++;
-						if (program[pc] == '[') depth++;
-						if (program[pc] == ']') depth--;
-					}
-				}
-				break;
-			case ']':
-				if (loop_infos[global_loop_depth].reversed ? loop_infos[global_loop_depth].cmp_num == (*pointer) : loop_infos[global_loop_depth].cmp_num != (*pointer)) {
-					int depth = 1;
-					while (depth != 0) {
-						pc--;
-						if (program[pc] == ']') depth++;
-						if (program[pc] == '[') depth--;
-					}
-				} else {
-					global_loop_depth--;
-				}
-				break;
-			case '{':
-				;
-				int steps = 0;
-				int depth = 1;
-				global_if_depth++;
-				int cmp_num = 0;
-				cmp_num += (program[pc + 1] - '0') * 100;
-				cmp_num += (program[pc + 2] - '0') * 10;
-				cmp_num += (program[pc + 3] - '0');
-				pc += 3;
+	prg = argv[1];
+	prg_len = strlen(prg);
 
-				int found_else = 0;
-				while (depth != 0 && program[pc] != '\0') {
-					pc++;
-					steps++;
-					if (program[pc] == '{') depth++;
-					if (program[pc] == ':') depth--;
-				}
-				pc -= steps;
-				if (depth == 0) {
-					found_else = 1; 
-					if (DEBUG) printf("\033[36mFound Else!\033[0m\n");
-				}
-				depth = 1;
+	printf("%s", banner);
 
-				if (cmp_num != (*pointer) && found_else) {
-					while (depth != 0) {
-						pc++;
-						if (program[pc] == '{') depth++;
-						if (program[pc] == ':') depth--;
-					}
-				} else if (cmp_num != (*pointer) && !found_else) {
-					while (depth != 0) {
-						pc++;
-						if (program[pc] == '{') depth++;
-						if (program[pc] == '}') depth--;
-					}
-				}
-				break;
-			case '}':
-				global_if_depth--;
-				break;
-			case ':':
-				;
-				int local_if_depth = global_if_depth;
-				while (local_if_depth != 0) {
-					pc++;
-					if (program[pc] == '{') local_if_depth++;
-					if (program[pc] == '}') local_if_depth--;
-				}
-				break;
-			case '#':
-				;
-				int jmp_num = 0;
-				jmp_num += (program[pc] - '0') * 1000;
-				jmp_num += (program[pc] - '0') * 100;
-				jmp_num += (program[pc] - '0') * 10;
-				jmp_num += (program[pc] - '0');
-				pc = jmp_num - 1;
-				break;
-			default:
-				;
-				//Nothing
-		}
+	print_info();
 
-		pc++;
-	}
+	printf("===Precompute===\n");
+
+	struct timespec start, end;
+	clock_gettime(CLOCK_MONOTONIC, &start);
+
+	precompute();
+
+	clock_gettime(CLOCK_MONOTONIC, &end);
+
+	double elapsed_ms = (end.tv_sec - start.tv_sec) * 1000.0 + 
+		(end.tv_nsec - start.tv_nsec) / 1000000.0;
+
+	printf("Elapsed: %.3f ms\n", elapsed_ms);
+
+	if (DEBUG) { printf("===Precompute Debug===\n"); precompute_debug(); }
+
+	printf("===Execution===\n");
+
+	clock_gettime(CLOCK_MONOTONIC, &start);
+
+	run();
+
+	clock_gettime(CLOCK_MONOTONIC, &end);
+
+	elapsed_ms = (end.tv_sec - start.tv_sec) * 1000.0 + 
+		(end.tv_nsec - start.tv_nsec) / 1000000.0;
+
+	printf("Elapsed: %.3f ms\n", elapsed_ms);
+
+	printf("=====END=====\n");
+	return 0;
 }
