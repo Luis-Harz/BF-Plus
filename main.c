@@ -113,6 +113,9 @@ void run() {
 			case '-':
 				*ptr -= precomputed[i].number;
 				break;
+			case '=':
+				*ptr = precomputed[i].number;
+				break;
 			case '>':
 				if ((ptr + precomputed[i].number) <= tape_end) {
 					ptr += precomputed[i].number;
@@ -155,6 +158,7 @@ void run() {
 				break;
 			case '#':
 				i = precomputed[i].jumptarget - 1;
+				break;
 			default:
 				//Nothing
 				break;
@@ -184,6 +188,36 @@ void precompute_debug() {
 	}
 }
 
+#include <stdio.h>
+#include <stdlib.h>
+
+char* load_file(const char* filepath, int* out_len) {
+    FILE* file = fopen(filepath, "rb");
+    if (!file) {
+        perror("Failed to open program file");
+        exit(1);
+    }
+
+    fseek(file, 0, SEEK_END);
+    long size = ftell(file);
+    rewind(file);
+
+    char* buffer = malloc(size + 1);
+    if (!buffer) {
+        perror("Failed to allocate program buffer");
+        fclose(file);
+        exit(1);
+    }
+
+    size_t bytes_read = fread(buffer, 1, size, file);
+    buffer[bytes_read] = '\0';
+
+    fclose(file);
+    if (out_len) *out_len = bytes_read;
+    return buffer;
+}
+
+
 int main(int argc, char* argv[]) {
 	if (argc != 2) {
 		printf("Usage: bf <Program>\n");
@@ -192,8 +226,17 @@ int main(int argc, char* argv[]) {
 
 	srand(time(NULL) ^ getpid());
 
-	prg = argv[1];
-	prg_len = strlen(prg);
+	FILE* test = fopen(argv[1], "rb");
+	int loaded_from_file = 0;	
+
+	if (test) {
+		fclose(test);
+		prg = load_file(argv[1], &prg_len);
+		loaded_from_file = 1;
+	} else {
+		prg = argv[1];
+		prg_len = strlen(prg);
+	}
 
 	printf("%s", banner);
 
@@ -229,5 +272,7 @@ int main(int argc, char* argv[]) {
 	printf("Elapsed: %.3f ms\n", elapsed_ms);
 
 	printf("=====END=====\n");
+
+	if (loaded_from_file) free(prg);
 	return 0;
 }
