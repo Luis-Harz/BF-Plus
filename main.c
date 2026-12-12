@@ -34,7 +34,7 @@ uint8_t* tape_end = (uint8_t*)(tape + TAPE_SIZE - 1);
 uint8_t* ptr = (uint8_t*)&tape;
 
 //Random Message
-char* messages[] = { "Faster than your brain btw", "The creator of this uses NixOS btw", "255 + 1 = 0", "divine language", "the creator of this has divine intellect", "Segmentations Faults tell you you did something wrong", "~9 GIPS"};
+char* messages[] = { "Faster than your brain btw", "The creator of this uses NixOS btw", "255 + 1 = 0", "Divine language", "The creator of this has divine intellect", "Segmentations Faults tell you you did something wrong", "~9 GIPS", "Luanti > Minecraft", "Brainfuck but +", "Runs really good!", "Can someone make Minecraft in BF+?", "Green != Red", "255 + 1 == 0: true; 255 + 1 = 256: false", "Don't waste time spaming 100 + just type +0100" };
 
 //Banner
 char* banner = {
@@ -148,7 +148,7 @@ void run() {
 				//Nothing
 				break;
 			case '?':
-				*ptr = rand() % precomputed[i].number;
+				*ptr = rand() % (precomputed[i].number + 1);
 				break;
 			case '.':
 				putchar(*ptr);
@@ -174,7 +174,7 @@ void print_info() {
 	printf("->Tape Start:        %p\n", tape_start);
 	printf("->Tape End:          %p\n", tape_end);
 	printf("Max Program Size:             %d\n", MAX_PROGRAM_SIZE);
-	printf("Your random message:\n%s\n", messages[rand() % 5]);
+	printf("Your random message:\n%s\n", messages[rand() % 14]);
 }
 
 void precompute_debug() {
@@ -187,9 +187,6 @@ void precompute_debug() {
 		i += precomputed[i].has_number * 4;
 	}
 }
-
-#include <stdio.h>
-#include <stdlib.h>
 
 char* load_file(const char* filepath, int* out_len) {
     FILE* file = fopen(filepath, "rb");
