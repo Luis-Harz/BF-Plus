@@ -10,6 +10,8 @@
 
 #define DEBUG 0
 
+#define VERSION "V0.1.0"
+
 //Precompute
 typedef struct __attribute__((packed)) {
     uint16_t jumptarget : 14;
@@ -34,7 +36,7 @@ uint8_t* tape_end = (uint8_t*)(tape + TAPE_SIZE - 1);
 uint8_t* ptr = (uint8_t*)&tape;
 
 //Random Message
-char* messages[] = { "Faster than your brain btw", "The creator of this uses NixOS btw", "255 + 1 = 0", "Divine language", "The creator of this has divine intellect", "Segmentations Faults tell you you did something wrong", "~9 GIPS", "Luanti > Minecraft", "Brainfuck but +", "Runs really good!", "Can someone make Minecraft in BF+?", "Green != Red", "255 + 1 == 0: true; 255 + 1 = 256: false", "Don't waste time spaming 100 + just type +0100" };
+char* messages[] = { "Faster than your brain btw", "The creator of this uses NixOS btw", "255 + 1 = 0", "Divine language", "The creator of this has divine intellect", "Segmentations Faults tell you you did something wrong", "~14 GIPS", "Luanti > Minecraft", "Brainfuck but +", "Runs really good!", "Can someone make Minecraft in BF+?", "Green != Red", "255 + 1 == 0: true; 255 + 1 = 256: false", "Don't waste time spaming 100 + just type +0100", "Still no JIT!" };
 
 //Banner
 char* banner = {
@@ -95,6 +97,62 @@ void precompute() {
 
 		i += precomputed[i].has_number * 4;
 	}
+
+	//Replace chars with bytecode
+	for (int i = 0; i <= prg_len; i++) {
+		switch (prg[i]) {
+			case '+':
+				prg[i] = (char)0;
+				break;
+			case '-':
+				prg[i] = (char)1;
+				break;
+			case '=':
+				prg[i] = (char)2;
+				break;
+			case '>':
+				prg[i] = (char)3;
+				break;
+			case '<':
+				prg[i] = (char)4;
+				break;
+			case '[':
+				prg[i] = (char)5;
+				break;
+			case ']':
+				prg[i] = (char)6;
+				break;
+			case '{':
+				prg[i] = (char)7;
+				break;
+			case ':':
+				prg[i] = (char)8;
+				break;
+			case '}':
+				prg[i] = (char)9;
+				break;
+			case '?':
+				prg[i] = (char)10;
+				break;
+			case '.':
+				prg[i] = (char)11;
+				break;
+			case ',':
+				prg[i] = (char)12;
+				break;
+			case '#':
+				prg[i] = (char)13;
+				break;
+			case '\0':
+				prg[i] = (char)14; //END
+				break;
+			default:
+				prg[i] = (char)15;
+				break;
+		}
+
+		i += precomputed[i].has_number * 4;
+	}
 }
 
 void run_debug(int i) {
@@ -104,77 +162,98 @@ void run_debug(int i) {
 }
 
 void run() {
-	for (int i = 0; i < prg_len; i++) {
-		//run_debug(i);
-		switch (prg[i]) {
-			case '+':
-				*ptr += precomputed[i].number;
-				break;
-			case '-':
-				*ptr -= precomputed[i].number;
-				break;
-			case '=':
-				*ptr = precomputed[i].number;
-				break;
-			case '>':
-				if ((ptr + precomputed[i].number) <= tape_end) {
-					ptr += precomputed[i].number;
-				}
-				break;
-			case '<':
-				if (ptr - precomputed[i].number >= tape_start) {
-					ptr -= precomputed[i].number;
-				}
-				break;
-			case '[':
-				if (*ptr == 0) {
-					i = precomputed[i].jumptarget;
-				}
-				break;
-			case ']':
-				if (*ptr != 0) {
-					i = precomputed[i].jumptarget;
-				}
-				break;
-			case '{':
-				if (*ptr != precomputed[i].number) {
-					i = precomputed[i].jumptarget;
-				}
-				break;
-			case ':':
-				i = precomputed[i].jumptarget;
-				break;
-			case '}':
-				//Nothing
-				break;
-			case '?':
-				*ptr = rand() % (precomputed[i].number + 1);
-				break;
-			case '.':
-				putchar(*ptr);
-				break;
-			case ',':
-				*ptr = getchar();
-				break;
-			case '#':
-				i = precomputed[i].jumptarget - 1;
-				break;
-			default:
-				//Nothing
-				break;
-		}
+	int i = 0;
 
-		i += precomputed[i].has_number * 4;
-	}
+	static const void* dispatch[] = {
+		&&op_add,            // 0
+		&&op_sub,            // 1
+		&&op_set,            // 2
+		&&op_right,          // 3
+		&&op_left,           // 4
+		&&op_bracket_open,   // 5
+		&&op_bracket_closed, // 6
+		&&op_if_open,        // 7
+		&&op_if_else,        // 8
+		&&op_if_closed,      // 9
+		&&op_rand,           // 10
+		&&op_put,            // 11
+		&&op_get,            // 12
+		&&op_jump,           // 13
+		&&op_end,            // 14
+		&&op_ud,             // 15
+	};
+
+	#define NEXT() goto *dispatch[prg[i += (1 + precomputed[i].has_number * 4)]]
+
+	goto *dispatch[prg[0]];
+
+	op_add:
+		*ptr += precomputed[i].number;
+		NEXT();
+	op_sub:
+		*ptr -= precomputed[i].number;
+		NEXT();
+	op_set:
+		*ptr = precomputed[i].number;
+		NEXT();
+	op_right:
+		if ((ptr + precomputed[i].number) <= tape_end) {
+			ptr += precomputed[i].number;
+		}
+		NEXT();
+	op_left:
+		if (ptr - precomputed[i].number >= tape_start) {
+			ptr -= precomputed[i].number;
+		}
+		NEXT();
+	op_bracket_open:
+		if (*ptr == 0) {
+			i = precomputed[i].jumptarget;
+		}
+		NEXT();
+	op_bracket_closed:
+		if (*ptr != 0) {
+			i = precomputed[i].jumptarget;
+		}
+		NEXT();
+	op_if_open:
+		if (*ptr != precomputed[i].number) {
+			i = precomputed[i].jumptarget;
+		}
+		NEXT();
+	op_if_else:
+		i = precomputed[i].jumptarget;
+		NEXT();
+	op_if_closed:
+		//Nothing
+		NEXT();
+	op_rand:
+		*ptr = rand() % (precomputed[i].number + 1);
+		NEXT();
+	op_put:
+		putchar(*ptr);
+		NEXT();
+	op_get:
+		*ptr = getchar();
+		NEXT();
+	op_jump:
+		i = precomputed[i].jumptarget - 1;
+		NEXT();
+	op_end:
+		return;
+	op_ud:
+		//Nothing
+		NEXT();
 }
 
 void print_info() {
 	printf("=====BF-Plus=====\n");
+	printf("Version:                     %s\n", VERSION);
 	printf("Tape Size:                    %d\n", TAPE_SIZE);
 	printf("->Tape Start:        %p\n", tape_start);
 	printf("->Tape End:          %p\n", tape_end);
 	printf("Max Program Size:             %d\n", MAX_PROGRAM_SIZE);
-	printf("Your random message:\n%s\n", messages[rand() % 14]);
+	printf("Your random message:\n%s\n", messages[rand() % 15]);
 }
 
 void precompute_debug() {
